@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GPU Viewer — 暖萌多机显卡监控看板</title>
+  <link rel="icon" href="data:," />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@600;700;800&display=swap" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Navigation Bar -->
+    <header class="navbar sticker-card">
+      <div class="navbar-brand">
+        <div class="mascot-frame" id="mascotFrame" title="算力看板吉祥物">
+          <img src="/头像.jpg" alt="GPU Viewer 吉祥物" class="mascot-avatar" id="mascotAvatar" />
+          <span class="mascot-mood-dot" id="moodBadgeIcon" aria-hidden="true">😴</span>
+        </div>
+        <div class="brand-copy">
+          <div class="brand-title-row">
+            <h1 class="brand-title font-display">GPU VIEWER</h1>
+            <span class="cluster-mood-pill mood-all_offline" id="clusterMoodPill" data-mood="all_offline">
+              <span class="mood-emoji" id="moodEmoji" aria-hidden="true">😴</span>
+              <span class="mood-text" id="moodLabel">全部离线</span>
+              <span class="mood-stamp font-display" id="moodStamp">OFFLINE</span>
+            </span>
+          </div>
+          <p class="brand-subtitle">暖萌多机显卡监控看板 · Claude Warm Sticker Edition</p>
+        </div>
+      </div>
+
+      <div class="navbar-actions">
+        <button
+          type="button"
+          class="btn btn-chip"
+          id="toggleNotifyBtn"
+          aria-pressed="false"
+          title="发现空闲 GPU 时发送浏览器桌面通知"
+        >
+          <span class="btn-icon" aria-hidden="true">🔔</span>
+          <span class="btn-label">空闲通知</span>
+          <span class="toggle-pill" id="notifyStateBadge">关</span>
+        </button>
+
+        <button
+          type="button"
+          class="btn btn-chip"
+          id="toggleSoundBtn"
+          aria-pressed="false"
+          title="发现空闲 GPU 时播放轻柔提示音"
+        >
+          <span class="btn-icon" aria-hidden="true">🎵</span>
+          <span class="btn-label">提示音</span>
+          <span class="toggle-pill" id="soundStateBadge">关</span>
+        </button>
+
+        <button
+          type="button"
+          class="btn btn-secondary"
+          id="openSettingsBtn"
+          title="自定义空闲与高温阈值"
+        >
+          <span class="btn-icon" aria-hidden="true">⚙️</span>
+          <span>阈值设置</span>
+        </button>
+
+        <button
+          type="button"
+          class="btn btn-secondary"
+          id="openSshImportBtn"
+          title="自动扫描并导入本机 ~/.ssh/config 中的服务器配置"
+        >
+          <span class="btn-icon" aria-hidden="true">📂</span>
+          <span>导入 SSH</span>
+        </button>
+
+        <button
+          type="button"
+          class="btn btn-primary"
+          id="openAddServerBtn"
+        >
+          <span class="btn-icon" aria-hidden="true">➕</span>
+          <span>添加服务器</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Overview KPI Bar -->
+    <section class="overview-section" aria-label="集群概览">
+      <div class="overview-grid" id="overviewBar">
+        <article class="kpi-card sticker-card kpi-servers">
+          <div class="kpi-top">
+            <span class="kpi-label">在线服务器</span>
+            <span class="kpi-badge font-display">NODES</span>
+          </div>
+          <div class="kpi-value font-display" id="kpiOnlineServers">0 / 0</div>
+          <div class="kpi-sub" id="kpiOfflineSub">离线 0 台</div>
+        </article>
+
+        <article class="kpi-card sticker-card kpi-total">
+          <div class="kpi-top">
+            <span class="kpi-label">总显卡数</span>
+            <span class="kpi-badge font-display">TOTAL</span>
+          </div>
+          <div class="kpi-value font-display" id="kpiTotalGpus">0</div>
+          <div class="kpi-sub">已接入节点 GPU</div>
+        </article>
+
+        <article class="kpi-card sticker-card kpi-idle">
+          <div class="kpi-top">
+            <span class="kpi-label">空闲可抢</span>
+            <span class="kpi-badge font-display">IDLE</span>
+          </div>
+          <div class="kpi-value font-display" id="kpiIdleGpus">0</div>
+          <div class="kpi-sub">💤 立即上车炼丹</div>
+        </article>
+
+        <article class="kpi-card sticker-card kpi-busy">
+          <div class="kpi-top">
+            <span class="kpi-label">使用中 / 占满</span>
+            <span class="kpi-badge font-display">BUSY</span>
+          </div>
+          <div class="kpi-value font-display" id="kpiBusyGpus">0</div>
+          <div class="kpi-sub">⚡ 运行任务中</div>
+        </article>
+
+        <article class="kpi-card sticker-card kpi-hot">
+          <div class="kpi-top">
+            <span class="kpi-label">高温预警</span>
+            <span class="kpi-badge font-display">HOT</span>
+          </div>
+          <div class="kpi-value font-display" id="kpiHighTempGpus">0</div>
+          <div class="kpi-sub">🌡️ 超过温度阈值</div>
+        </article>
+      </div>
+
+      <div class="overview-meta">
+        <span class="live-indicator" id="liveIndicator">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="pollingStatusText">自动刷新中</span>
+        </span>
+        <span class="last-updated">最后更新：<strong id="lastUpdatedText">尚未刷新</strong></span>
+      </div>
+    </section>
+
+    <!-- Filter & Refresh Toolbar -->
+    <section class="toolbar sticker-card" aria-label="筛选与刷新控制">
+      <div class="toolbar-row">
+        <div class="group-pills" id="groupPills" role="group" aria-label="按分组筛选">
+          <button type="button" class="pill-btn is-active" data-group="all">全部</button>
+        </div>
+
+        <div class="segmented-control" role="group" aria-label="空闲筛选">
+          <button type="button" class="seg-btn is-active" id="filterAllBtn" data-filter="all">
+            全部服务器
+          </button>
+          <button type="button" class="seg-btn" id="filterIdleBtn" data-filter="idle">
+            仅看有空闲卡
+          </button>
+        </div>
+      </div>
+
+      <div class="toolbar-row toolbar-row-bottom">
+        <div class="search-box">
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input
+            type="search"
+            id="searchInput"
+            class="search-input"
+            placeholder="搜索服务器名称、IP、分组、显卡型号、进程用户或命令..."
+            autocomplete="off"
+          />
+          <button type="button" class="search-clear" id="clearSearchBtn" hidden aria-label="清空搜索">✕</button>
+        </div>
+
+        <div class="refresh-controls">
+          <label class="select-wrap" for="refreshIntervalSelect">
+            <span class="select-label">刷新频率</span>
+            <select id="refreshIntervalSelect" class="select-input">
+              <option value="5">5 秒</option>
+              <option value="10" selected>10 秒</option>
+              <option value="30">30 秒</option>
+              <option value="0">手动</option>
+            </select>
+          </label>
+
+          <button type="button" class="btn btn-secondary btn-sm" id="pauseRefreshBtn" aria-pressed="false">
+            <span id="pauseBtnIcon" aria-hidden="true">⏸️</span>
+            <span id="pauseBtnText">暂停</span>
+          </button>
+
+          <button type="button" class="btn btn-primary btn-sm" id="refreshNowBtn">
+            <span class="refresh-spin" id="refreshBtnIcon" aria-hidden="true">🔄</span>
+            <span id="refreshBtnText">立即刷新</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Server Cards Container -->
+    <main id="serverList" class="server-list" aria-live="polite"></main>
+
+    <!-- Empty State -->
+    <section id="emptyState" class="empty-state sticker-card" hidden>
+      <div class="empty-illustration" id="emptyEmoji" aria-hidden="true">🐾</div>
+      <h2 class="empty-title" id="emptyTitle">还没有添加 GPU 服务器</h2>
+      <p class="empty-desc" id="emptyDesc">点击上方「➕ 添加服务器」，可直接粘贴 AutoDL SSH 命令一键解析并开始监控。</p>
+      <div class="empty-actions">
+        <button type="button" class="btn btn-primary" id="emptyAddServerBtn">➕ 添加第一台服务器</button>
+        <button type="button" class="btn btn-secondary" id="emptyResetFilterBtn" hidden>重置筛选条件</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Add / Edit Server Modal -->
+  <div class="modal-backdrop" id="serverModal" role="dialog" aria-modal="true" aria-labelledby="serverModalTitle" hidden>
+    <div class="modal-card sticker-card">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="serverModalTitle">添加服务器</h2>
+          <p class="modal-subtitle">支持 AutoDL SSH 命令一键解析，或手动填写服务器配置</p>
+        </div>
+        <button type="button" class="modal-close" id="closeServerModalBtn" aria-label="关闭弹窗">✕</button>
+      </div>
+
+      <form id="serverForm" class="modal-body" novalidate>
+        <!-- AutoDL Quick Parse Box -->
+        <div class="autodl-box">
+          <div class="autodl-header">
+            <label for="sshPasteInput" class="autodl-label">⚡ AutoDL / SSH 命令一键解析</label>
+            <button type="button" class="btn btn-secondary btn-xs" id="parseSshBtn">✨ 一键解析命令</button>
+          </div>
+          <textarea
+            id="sshPasteInput"
+            class="textarea-input"
+            rows="2"
+            placeholder="粘贴 AutoDL 或 SSH 命令，例如：ssh -p 38123 root@connect.bjb1.seetacloud.com"
+          ></textarea>
+          <div class="inline-feedback" id="parseSshFeedback" hidden></div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="srvNameInput">服务器名称 <span class="req">*</span></label>
+            <input type="text" id="srvNameInput" class="text-input" placeholder="例如：AutoDL RTX 4090" required />
+          </div>
+
+          <div class="form-field">
+            <label for="srvGroupInput">分组标签</label>
+            <input
+              type="text"
+              id="srvGroupInput"
+              class="text-input"
+              list="groupPresets"
+              placeholder="默认分组"
+            />
+            <datalist id="groupPresets">
+              <option value="☁️ AutoDL"></option>
+              <option value="🏫 老师服务器"></option>
+              <option value="🖥️ 实验室集群"></option>
+              <option value="默认分组"></option>
+            </datalist>
+          </div>
+
+          <div class="form-field form-field-wide">
+            <label for="srvHostInput">主机地址 (Host / IP) <span class="req">*</span></label>
+            <input type="text" id="srvHostInput" class="text-input" placeholder="例如：connect.bjb1.seetacloud.com" required />
+          </div>
+
+          <div class="form-field">
+            <label for="srvPortInput">SSH 端口 <span class="req">*</span></label>
+            <input type="number" id="srvPortInput" class="text-input" min="1" max="65535" value="22" required />
+          </div>
+
+          <div class="form-field">
+            <label for="srvUsernameInput">用户名 <span class="req">*</span></label>
+            <input type="text" id="srvUsernameInput" class="text-input" placeholder="例如：root" required />
+          </div>
+        </div>
+
+        <!-- Auth Type Switch -->
+        <div class="form-field">
+          <span class="field-label">认证方式</span>
+          <div class="auth-switch" role="radiogroup" aria-label="认证方式">
+            <button type="button" class="auth-tab is-active" data-auth-type="password" id="authTabPassword">
+              🔑 密码认证
+            </button>
+            <button type="button" class="auth-tab" data-auth-type="key" id="authTabKey">
+              🗝️ SSH 私钥认证
+            </button>
+          </div>
+        </div>
+
+        <!-- Password Panel -->
+        <div id="passwordAuthPanel" class="auth-panel">
+          <div class="form-field">
+            <label for="srvPasswordInput">SSH 密码</label>
+            <div class="password-wrap">
+              <input
+                type="password"
+                id="srvPasswordInput"
+                class="text-input"
+                placeholder="请输入 SSH 登录密码（本地明文保存在 servers.json）"
+                autocomplete="new-password"
+              />
+              <button type="button" class="btn-eye" id="togglePwdVisBtn" aria-label="显示或隐藏密码">👁️</button>
+            </div>
+            <span class="field-hint" id="passwordHint" hidden>已保存密码，留空则保持原密码不变</span>
+          </div>
+        </div>
+
+        <!-- Key Panel -->
+        <div id="keyAuthPanel" class="auth-panel" hidden>
+          <div class="form-field">
+            <label for="srvKeyPathInput">私钥文件路径 <span class="req">*</span></label>
+            <input
+              type="text"
+              id="srvKeyPathInput"
+              class="text-input"
+              placeholder="例如：~/.ssh/id_ed25519 或 C:\Users\you\.ssh\id_rsa"
+            />
+          </div>
+          <div class="form-field">
+            <label for="srvKeyPassphraseInput">私钥密码（可选）</label>
+            <input
+              type="password"
+              id="srvKeyPassphraseInput"
+              class="text-input"
+              placeholder="如私钥无密码可留空"
+              autocomplete="new-password"
+            />
+            <span class="field-hint" id="passphraseHint" hidden>已保存私钥密码，留空则保持不变</span>
+          </div>
+        </div>
+
+        <!-- Inline Form Error / Test Result -->
+        <div class="inline-feedback" id="serverFormError" hidden></div>
+        <div class="inline-feedback" id="testConnResult" hidden></div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="testConnBtn">🔌 测试连接</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-secondary" id="cancelServerBtn">取消</button>
+            <button type="submit" class="btn btn-primary" id="saveServerBtn">保存服务器</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Custom Thresholds Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle" hidden>
+    <div class="modal-card modal-card-sm sticker-card">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="settingsModalTitle">⚙️ 监控阈值设置</h2>
+          <p class="modal-subtitle">自定义空闲判定、忙碌阈值与高温预警标准</p>
+        </div>
+        <button type="button" class="modal-close" id="closeSettingsModalBtn" aria-label="关闭弹窗">✕</button>
+      </div>
+
+      <form id="settingsForm" class="modal-body" novalidate>
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="idleVramInput">空闲显存上限 (%)</label>
+            <input type="number" id="idleVramInput" class="text-input" min="0" max="100" step="1" required />
+            <span class="field-hint">显存占用低于此值（默认 10%）</span>
+          </div>
+
+          <div class="form-field">
+            <label for="idleUtilInput">空闲利用率上限 (%)</label>
+            <input type="number" id="idleUtilInput" class="text-input" min="0" max="100" step="1" required />
+            <span class="field-hint">核心利用率低于此值（默认 10%）</span>
+          </div>
+
+          <div class="form-field">
+            <label for="busyThresholdInput">高负载 / 占满阈值 (%)</label>
+            <input type="number" id="busyThresholdInput" class="text-input" min="0" max="100" step="1" required />
+            <span class="field-hint">显存或利用率达到此值标为火力全开（默认 80%）</span>
+          </div>
+
+          <div class="form-field">
+            <label for="highTempInput">高温预警阈值 (°C)</label>
+            <input type="number" id="highTempInput" class="text-input" min="0" max="150" step="1" required />
+            <span class="field-hint">核心温度达到此值标为高温预警（默认 80°C）</span>
+          </div>
+        </div>
+
+        <div class="inline-feedback" id="settingsFormError" hidden></div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="resetSettingsDefaultBtn">恢复默认</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-secondary" id="cancelSettingsBtn">取消</button>
+            <button type="submit" class="btn btn-primary" id="saveSettingsBtn">保存设置</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Custom Delete Confirmation Modal (Non-Blocking) -->
+  <div class="modal-backdrop" id="deleteModal" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle" hidden>
+    <div class="modal-card modal-card-xs sticker-card">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="deleteModalTitle">🗑️ 删除服务器</h2>
+        </div>
+        <button type="button" class="modal-close" id="closeDeleteModalBtn" aria-label="关闭弹窗">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="delete-confirm-text">
+          确定要删除服务器 <strong id="deleteServerName"></strong> 吗？删除后将从本地配置移除并关闭对应 SSH 连接。
+        </p>
+        <div class="inline-feedback" id="deleteModalError" hidden></div>
+        <div class="modal-footer">
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-secondary" id="cancelDeleteBtn">取消</button>
+            <button type="button" class="btn btn-danger" id="confirmDeleteBtn">确认删除</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SSH Config Import Modal -->
+  <div class="modal-backdrop" id="sshImportModal" role="dialog" aria-modal="true" aria-labelledby="sshImportModalTitle" hidden>
+    <div class="modal-card sticker-card">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="sshImportModalTitle">📂 从本机 SSH Config 导入</h2>
+          <p class="modal-subtitle" id="sshImportPathHint">正在扫描 ~/.ssh/config ...</p>
+        </div>
+        <button type="button" class="modal-close" id="closeSshImportModalBtn" aria-label="关闭弹窗">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="ssh-import-list" id="sshImportList"></div>
+        <div class="inline-feedback" id="sshImportError" hidden></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="rescanSshConfigBtn">🔄 重新扫描</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-secondary" id="cancelSshImportBtn">取消</button>
+            <button type="button" class="btn btn-primary" id="confirmSshImportBtn">导入选中服务器</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
